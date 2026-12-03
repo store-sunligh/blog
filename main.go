@@ -78,6 +78,9 @@ func main() {
 	// 6.3 跨域中间件
 	r.Use(middleware.CORS())
 
+	//6.4 全局处理err
+	r.Use(middleware.ErrorHandler())
+
 	// ==================== 7. 注册路由 ====================
 	// 7.1 Swagger 文档路由（仅非生产环境开放）
 	if cfg.Server.Mode != "release" {

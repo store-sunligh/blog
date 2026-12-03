@@ -1,6 +1,7 @@
 package service
 
 import (
+	"blog/apperr"
 	"blog/models"
 	"blog/repository"
 	"blog/request"
@@ -46,7 +47,7 @@ func (s *commentService) GetCommentsByPostID(postID uint, page, pageSize int) ([
 		return nil, 0, err
 	}
 	if !exists {
-		return nil, 0, ErrPostNotFound
+		return nil, 0, apperr.ErrPostNotFound
 	}
 
 	return s.commentRepo.GetCommentsByPostID(postID, page, pageSize)

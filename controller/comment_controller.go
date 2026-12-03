@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"blog/apperr"
 	"blog/request"
 	"blog/response"
 	"blog/service"
@@ -80,7 +81,8 @@ func (ctrl *CommentController) GetComments(c *gin.Context) {
 	// 解析文章ID
 	postID, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		response.Fail(c, http.StatusBadRequest, http.StatusBadRequest, "无效的文章ID")
+		//response.Fail(c, http.StatusBadRequest, http.StatusBadRequest, "无效的文章ID"+err.Error())
+		c.Error(apperr.ErrInvalidParams.WithErr(err))
 		return
 	}
 
@@ -97,8 +99,9 @@ func (ctrl *CommentController) GetComments(c *gin.Context) {
 	// 调用 Service
 	comments, total, err := ctrl.svc.GetCommentsByPostID(uint(postID), page, pageSize)
 	if err != nil {
-		if err == service.ErrPostNotFound {
-			response.Fail(c, http.StatusNotFound, http.StatusNotFound, "文章不存在")
+		if err == apperr.ErrPostNotFound {
+			//response.Fail(c, http.StatusNotFound, http.StatusNotFound, "文章不存在")
+			c.Error(apperr.ErrPostNotFound)
 			return
 		}
 		response.Fail(c, http.StatusInternalServerError, http.StatusInternalServerError, "获取评论失败")
