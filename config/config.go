@@ -2,18 +2,19 @@ package config
 
 import (
 	loggers "blog/logger"
+	"errors"
 	"fmt"
-	"os"
+	"strings"
 
+	"github.com/spf13/viper"
 	"go.uber.org/zap"
-	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
 	Server   ServerConfig   `mapstructure:"server"`
 	Database DatabaseConfig `mapstructure:"database"`
 	JWT      JWTConfig      `mapstructure:"jwt"`
-	LogDB    LogDBConfig    `yaml:"logdb"`
+	LogDB    LogDBConfig    `mapstructure:"logdb"`
 	Log      LogConfig      `mapstructure:"log"`
 }
 
@@ -30,12 +31,11 @@ type DatabaseConfig struct {
 	DBName          string `mapstructure:"dbname"`
 	Charset         string `mapstructure:"charset"`
 	Loc             string `mapstructure:"loc"`
-	MaxIdleConns    int    `yaml:"max_idle_conns"`
-	MaxOpenConns    int    `yaml:"max_open_conns"`
-	ConnMaxLifetime int    `yaml:"conn_max_lifetime"`  // 连接最大存活时间（秒）
-	ConnMaxIdleTime int    `yaml:"conn_max_idle_time"` // 空闲连接最大存活时间（秒）
+	MaxIdleConns    int    `mapstructure:"max_idle_conns"`
+	MaxOpenConns    int    `mapstructure:"max_open_conns"`
+	ConnMaxLifetime int    `mapstructure:"conn_max_lifetime"`  // 连接最大存活时间（秒）
+	ConnMaxIdleTime int    `mapstructure:"conn_max_idle_time"` // 空闲连接最大存活时间（秒）
 }
-
 type JWTConfig struct {
 	Secret string `mapstructure:"secret"`
 	Expire int    `mapstructure:"expire"` // 小时
@@ -47,25 +47,49 @@ type LogDBConfig struct {
 	Colorful      bool   `mapstructure:"colorful"`
 }
 type LogConfig struct {
-	Path  string `yaml:"path"`  // 日志文件路径
-	Level string `yaml:"level"` // 日志级别：debug/info/warn/error
+	Path  string `mapstructure:"path"`  // 日志文件路径
+	Level string `mapstructure:"level"` // 日志级别：debug/info/warn/error
 }
 
 var AppConfig *Config
 
 func Load() *Config {
-	// 简化配置加载，实际应该使用 Viper
-	cfg := &Config{}
 
-	data, err := os.ReadFile("config.yaml")
-	if err != nil {
-		loggers.Log.Fatal("❌ Failed to read config file", zap.Error(err))
-		os.Exit(1)
+	v := viper.New()
+
+	// 1. 指定配置文件（config.yaml，格式由扩展名自动识别）
+	v.SetConfigFile("config.yaml")
+
+	// 2. 环境变量自动绑定：
+	//    APP_DATABASE_PASSWORD → database.password
+	//    APP_SERVER_PORT       → server.port
+	v.SetEnvPrefix("APP")
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.AutomaticEnv()
+
+	// 3. 兜底默认值（配置文件/环境变量都缺失时生效）
+	v.SetDefault("server.port", "8080")
+	v.SetDefault("server.mode", "debug")
+	v.SetDefault("database.charset", "utf8mb4")
+	v.SetDefault("database.loc", "Local")
+	v.SetDefault("database.max_idle_conns", 10)
+	v.SetDefault("database.max_open_conns", 100)
+	v.SetDefault("database.conn_max_lifetime", 3600)
+	v.SetDefault("log.level", "info")
+	// 4. 读取配置文件（文件不存在不致命，仍可用环境变量/默认值运行）
+	if err := v.ReadInConfig(); err != nil {
+		var notFound viper.ConfigFileNotFoundError
+		if !errors.As(err, &notFound) {
+			// 非“文件缺失”类错误（如格式错误）才终止
+			loggers.Log.Fatal("❌ Failed to read config file", zap.Error(err))
+		}
+		loggers.Log.Warn("config.yaml not found, falling back to env/defaults", zap.Error(err))
 	}
 
-	if err := yaml.Unmarshal(data, cfg); err != nil {
-		loggers.Log.Fatal("❌ Failed to parse config file", zap.Error(err))
-		os.Exit(1)
+	// 5. 反序列化到强类型结构体
+	cfg := &Config{}
+	if err := v.Unmarshal(cfg); err != nil {
+		loggers.Log.Fatal("❌ Failed to parse config", zap.Error(err))
 	}
 
 	AppConfig = cfg
@@ -83,6 +107,6 @@ func (d *DatabaseConfig) DSN() string {
 		d.Charset,
 		d.Loc,
 	)
-	loggers.Log.Info(sprintf)
+	//loggers.Log.Info(sprintf)
 	return sprintf
 }
